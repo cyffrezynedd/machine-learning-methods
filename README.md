@@ -19,7 +19,7 @@ Repository containing laboratory works and technical documentation for the **Mac
 | Lab 3 | Gradient Descent, Stochastic Gradient Descent, and L1 Regularization | Completed | [lab3](./lab3) |
 | Lab 4 | Binary Classification (Logistic Regression, SVM, CART) | Completed | [lab4](./lab4) |
 | Lab 5 | Decision Tree (CART) Implementation from Scratch | Completed | [lab5](./lab5) |
-| Lab 6 | TBD | Planned | [lab6](./lab6) |
+| Lab 6 | Random Forest Regression, GridSearchCV Tuning, and Feature Importance | Completed | [lab6](./lab6) |
 | Lab 7 | TBD | Planned | [lab7](./lab7) |
 | Lab 8 | TBD | Planned | [lab8](./lab8) |
 | Lab 9 | TBD | Planned | [lab9](./lab9) |
