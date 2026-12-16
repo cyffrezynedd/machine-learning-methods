@@ -22,7 +22,7 @@ Repository containing laboratory works and technical documentation for the **Mac
 | Lab 6 | Random Forest Regression, GridSearchCV Tuning, and Feature Importance | Completed | [lab6](./lab6) |
 | Lab 7 | Unsupervised Clustering (K-Means, Hierarchical, DBSCAN, GMM) & PCA/t-SNE | Completed | [lab7](./lab7) |
 | Lab 8 | CNN on CIFAR-10 and Adam / AdamW / AMSGrad Optimizer Comparison | Completed | [lab8](./lab8) |
-| Lab 9 | TBD | Planned | [lab9](./lab9) |
+| Lab 9 | Generative Adversarial Networks (DCGAN, LSGAN, WGAN-GP, FID & IS) | Completed | [lab9](./lab9) |
 
 ## Environment Setup
 
