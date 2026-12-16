@@ -1,322 +1,246 @@
-import math
 from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
-import seaborn as sns
-from sklearn.impute import SimpleImputer
-from sklearn.preprocessing import Binarizer, MinMaxScaler, StandardScaler
-
-sns.set_theme(style="whitegrid", palette="muted")
+from sklearn.datasets import make_regression
+from sklearn.linear_model import LinearRegression
+from sklearn.preprocessing import StandardScaler
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_PATH = BASE_DIR / "scrap price.csv"
 PLOTS_DIR = BASE_DIR / "plots"
-OUTPUT_DIR = BASE_DIR / "output"
 
 
-def extract_clean_brand(car_name: str) -> str:
-    """Extract and normalize manufacturer brand from vehicle name."""
-    raw_brand = str(car_name).strip().split()[0].lower()
-    typo_map = {
-        "maxda": "mazda",
-        "porcshce": "porsche",
-        "toyouta": "toyota",
-        "vokswagen": "volkswagen",
-        "vw": "volkswagen",
-        "alfa-romero": "alfa-romeo",
-    }
-    return typo_map.get(raw_brand, raw_brand)
+def compute_mse(X: np.ndarray, y: np.ndarray, w: np.ndarray) -> float:
+    preds = X @ w
+    return float(np.mean((preds - y) ** 2))
 
 
-def plot_missing_heatmap(df: pd.DataFrame, title: str, save_path: Path) -> None:
-    fig, ax = plt.subplots(figsize=(12, 4))
-    sns.heatmap(df.isna(), cbar=False, yticklabels=False, cmap="viridis", ax=ax)
-    ax.set_title(title, fontsize=13, pad=10)
-    plt.xticks(rotation=45, ha="right", fontsize=8)
-    plt.tight_layout()
-    fig.savefig(save_path, dpi=150)
-    plt.close(fig)
+def gradient_descent(
+    X: np.ndarray,
+    y: np.ndarray,
+    eta: float = 0.05,
+    max_iter: int = 1000,
+    eps: float = 1e-6,
+    l1_lambda: float = 0.0,
+) -> tuple[np.ndarray, list[float], bool]:
+    """
+    Batch Gradient Descent for linear regression with optional L1 regularization
+    via Proximal Gradient Descent (soft-thresholding on feature weights w[1:]).
+    """
+    n_samples, n_features = X.shape
+    w = np.zeros(n_features, dtype=float)
+    mse_history: list[float] = []
+    diverged = False
+
+    for _ in range(max_iter):
+        mse = compute_mse(X, y, w)
+        if not np.isfinite(mse) or mse > 1e12:
+            diverged = True
+            break
+        mse_history.append(mse)
+
+        # Gradient of MSE = (2 / n) * X^T * (X w - y)
+        grad = (2.0 / n_samples) * (X.T @ (X @ w - y))
+        w_next = w - eta * grad
+
+        # Apply L1 proximal operator (soft-thresholding) excluding bias term w[0]
+        if l1_lambda > 0.0:
+            threshold = eta * l1_lambda
+            w_features = w_next[1:]
+            w_next[1:] = np.sign(w_features) * np.maximum(np.abs(w_features) - threshold, 0.0)
+
+        if not np.all(np.isfinite(w_next)):
+            diverged = True
+            break
+
+        step_diff = np.linalg.norm(w_next - w)
+        w = w_next
+        if step_diff < eps:
+            mse_history.append(compute_mse(X, y, w))
+            break
+
+    return w, mse_history, diverged
 
 
-def plot_distributions(df: pd.DataFrame, cols: list[str], title: str, save_path: Path) -> None:
-    n_cols = 4
-    n_rows = math.ceil(len(cols) / n_cols)
-    fig, axes = plt.subplots(n_rows, n_cols, figsize=(16, 3.2 * n_rows))
-    axes = np.array(axes).reshape(-1)
+def stochastic_gradient_descent(
+    X: np.ndarray,
+    y: np.ndarray,
+    eta: float = 0.01,
+    max_iter: int = 1000,
+    eps: float = 1e-6,
+    seed: int = 42,
+) -> tuple[np.ndarray, list[float]]:
+    """
+    Stochastic Gradient Descent (single random sample per iteration).
+    Tracks full-dataset MSE per iteration for fair convergence comparison.
+    """
+    rng = np.random.default_rng(seed)
+    n_samples, n_features = X.shape
+    w = np.zeros(n_features, dtype=float)
+    mse_history: list[float] = []
 
-    for idx, col in enumerate(cols):
-        sns.histplot(df[col], kde=True, ax=axes[idx], bins=20, color="#2B5B84")
-        axes[idx].set_title(col, fontsize=10)
-        axes[idx].set_xlabel("")
+    for _ in range(max_iter):
+        mse_history.append(compute_mse(X, y, w))
 
-    for idx in range(len(cols), len(axes)):
-        axes[idx].set_visible(False)
+        idx = int(rng.integers(0, n_samples))
+        x_i = X[idx]
+        y_i = y[idx]
 
-    fig.suptitle(title, fontsize=14, y=1.01)
-    plt.tight_layout()
-    fig.savefig(save_path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
+        # Single-sample gradient: 2 * x_i * (x_i^T w - y_i)
+        error_i = float(x_i @ w - y_i)
+        grad_i = 2.0 * x_i * error_i
+        w_next = w - eta * grad_i
 
+        step_diff = np.linalg.norm(w_next - w)
+        w = w_next
+        if step_diff < eps:
+            mse_history.append(compute_mse(X, y, w))
+            break
 
-def plot_boxplots(df: pd.DataFrame, cols: list[str], title: str, save_path: Path) -> None:
-    n_cols = 4
-    n_rows = math.ceil(len(cols) / n_cols)
-    fig, axes = plt.subplots(n_rows, n_cols, figsize=(16, 2.8 * n_rows))
-    axes = np.array(axes).reshape(-1)
-
-    for idx, col in enumerate(cols):
-        sns.boxplot(x=df[col], ax=axes[idx], color="#4C72B0", fliersize=4)
-        axes[idx].set_title(col, fontsize=10)
-        axes[idx].set_xlabel("")
-
-    for idx in range(len(cols), len(axes)):
-        axes[idx].set_visible(False)
-
-    fig.suptitle(title, fontsize=14, y=1.01)
-    plt.tight_layout()
-    fig.savefig(save_path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-
-
-def plot_correlation_heatmap(df: pd.DataFrame, title: str, save_path: Path) -> None:
-    corr = df.select_dtypes(include=[np.number]).corr()
-    fig, ax = plt.subplots(figsize=(13, 10))
-    sns.heatmap(
-        corr,
-        annot=True,
-        fmt=".2f",
-        cmap="coolwarm",
-        center=0,
-        linewidths=0.4,
-        annot_kws={"size": 7},
-        ax=ax,
-    )
-    ax.set_title(title, fontsize=13, pad=12)
-    plt.xticks(rotation=45, ha="right", fontsize=8)
-    plt.yticks(fontsize=8)
-    plt.tight_layout()
-    fig.savefig(save_path, dpi=150)
-    plt.close(fig)
-
-
-def count_iqr_outliers(df: pd.DataFrame, cols: list[str]) -> dict[str, dict]:
-    report = {}
-    for col in cols:
-        q1 = df[col].quantile(0.25)
-        q3 = df[col].quantile(0.75)
-        iqr = q3 - q1
-        lower = q1 - 1.5 * iqr
-        upper = q3 + 1.5 * iqr
-        outliers_count = int(((df[col] < lower) | (df[col] > upper)).sum())
-        report[col] = {
-            "q1": q1,
-            "q3": q3,
-            "iqr": iqr,
-            "lower": lower,
-            "upper": upper,
-            "outliers": outliers_count,
-        }
-    return report
+    return w, mse_history
 
 
 def main() -> None:
     PLOTS_DIR.mkdir(exist_ok=True)
-    OUTPUT_DIR.mkdir(exist_ok=True)
+    plt.style.use("seaborn-v0_8-whitegrid")
 
     # =========================================================================
-    # STEP 1: Import Dataset
+    # STEP 1: Generate Regression Dataset & Scale Features
     # =========================================================================
     print("=" * 70)
-    print("STEP 1: Importing Dataset")
+    print("STEP 1: Generating Dataset (make_regression) and Scaling Features")
     print("=" * 70)
-    df = pd.read_csv(DATA_PATH)
-    print(f"Dataset shape: {df.shape[0]} rows x {df.shape[1]} columns")
-    print("Duplicate rows:", df.duplicated().sum())
-    print("\nFirst 5 rows:")
-    print(df.head())
-    print("\nData types summary:")
-    print(df.dtypes.value_counts())
 
-    # Drop non-informative ID column
-    if "ID" in df.columns:
-        df = df.drop(columns=["ID"])
+    X_raw, y, true_coef = make_regression(
+        n_samples=500,
+        n_features=5,
+        n_informative=3,
+        noise=15.0,
+        bias=25.0,
+        coef=True,
+        random_state=42,
+    )
 
-    numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
-    categorical_cols = df.select_dtypes(exclude=[np.number]).columns.tolist()
+    scaler = StandardScaler()
+    X_scaled = scaler.fit_transform(X_raw)
+
+    # Prepend column of ones for intercept/bias weight w_0 (total: 6 weights >= 3)
+    X_design = np.column_stack([np.ones(X_scaled.shape[0]), X_scaled])
+
+    print(f"Samples: {X_design.shape[0]}, Features: {X_raw.shape[1]}, Total weights (with bias): {X_design.shape[1]}")
+    print(f"True underlying feature coefficients: {np.round(true_coef, 3)}")
+
+    # Reference sklearn OLS solution for sanity check
+    ols = LinearRegression().fit(X_scaled, y)
+    ols_weights = np.concatenate([[ols.intercept_], ols.coef_])
+    print(f"Sklearn OLS reference weights:        {np.round(ols_weights, 3)}")
+    print(f"Sklearn OLS MSE:                      {compute_mse(X_design, y, ols_weights):.4f}")
 
     # =========================================================================
-    # STEP 2: Missing Values & Outlier Analysis + Treatment + Verification
+    # STEP 2 & 3: Batch Gradient Descent & Learning Rate Experiments
     # =========================================================================
     print("\n" + "=" * 70)
-    print("STEP 2: Missing Values & Anomaly/Outlier Analysis (Before)")
-    print("=" * 70)
-    missing_before = df.isna().sum()
-    print(f"Total missing values before treatment: {int(missing_before.sum())}")
-    print("\nDescriptive statistics (numeric):")
-    print(df[numeric_cols].describe().T[["count", "mean", "std", "min", "50%", "max"]])
-
-    outliers_before = count_iqr_outliers(df, numeric_cols)
-    print("\nIQR Outlier counts BEFORE treatment:")
-    for col, stats in outliers_before.items():
-        if stats["outliers"] > 0:
-            print(
-                f"  {col:18s}: {stats['outliers']:2d} outliers "
-                f"(bounds: [{stats['lower']:.2f}, {stats['upper']:.2f}])"
-            )
-
-    # Generate BEFORE visualizations
-    plot_missing_heatmap(
-        df, "Missing Values Heatmap (Before Treatment)", PLOTS_DIR / "01_missing_before.png"
-    )
-    plot_distributions(
-        df, numeric_cols, "Numeric Feature Distributions (Before Treatment)", PLOTS_DIR / "02_distributions_before.png"
-    )
-    plot_boxplots(
-        df, numeric_cols, "Numeric Feature BoxPlots (Before Treatment)", PLOTS_DIR / "03_boxplots_before.png"
-    )
-    plot_correlation_heatmap(
-        df, "Feature Correlation Heatmap (Before Treatment)", PLOTS_DIR / "04_correlation_heatmap.png"
-    )
-
-    # Imputation pipeline (safeguard for missing values)
-    num_imputer = SimpleImputer(strategy="median")
-    cat_imputer = SimpleImputer(strategy="most_frequent")
-    df[numeric_cols] = num_imputer.fit_transform(df[numeric_cols])
-    df[categorical_cols] = cat_imputer.fit_transform(df[categorical_cols])
-
-    # Outlier treatment via IQR Winsorization (capping to [Q1 - 1.5*IQR, Q3 + 1.5*IQR])
-    for col, stats in outliers_before.items():
-        if stats["outliers"] > 0:
-            df[col] = df[col].clip(lower=stats["lower"], upper=stats["upper"])
-
-    # Verify AFTER treatment
-    missing_after = int(df.isna().sum().sum())
-    outliers_after = count_iqr_outliers(df, numeric_cols)
-    total_outliers_after = sum(s["outliers"] for s in outliers_after.values())
-
-    print("\nVerification AFTER treatment:")
-    print(f"  Total missing values: {missing_after}")
-    print(f"  Total IQR outliers:   {total_outliers_after}")
-
-    plot_missing_heatmap(
-        df, "Missing Values Heatmap (After Treatment)", PLOTS_DIR / "05_missing_after.png"
-    )
-    plot_boxplots(
-        df, numeric_cols, "Numeric Feature BoxPlots (After Outlier Treatment)", PLOTS_DIR / "06_boxplots_after.png"
-    )
-    plot_distributions(
-        df, numeric_cols, "Numeric Feature Distributions (After Treatment)", PLOTS_DIR / "07_distributions_after.png"
-    )
-
-    # =========================================================================
-    # STEP 3: Feature Engineering & Categorical Encoding
-    # =========================================================================
-    print("\n" + "=" * 70)
-    print("STEP 3: Feature Engineering & Categorical Encoding")
+    print("STEP 2 & 3: Batch Gradient Descent & Learning Rate (eta) Experiments")
     print("=" * 70)
 
-    # 3.1 Generate new domain features (>= 2 required; creating 4 meaningful features)
-    df["brand"] = df["name"].apply(extract_clean_brand)
-    df["power_to_weight"] = df["horsepower"] / df["curbweight"]
-    df["avg_mpg"] = (df["citympg"] + df["highwaympg"]) / 2.0
-    df["car_volume"] = df["carlength"] * df["carwidth"] * df["carheight"]
-    df["hp_per_liter"] = df["horsepower"] / df["enginesize"]
+    learning_rates = [0.001, 0.01, 0.05, 0.2, 0.5, 1.05]
+    fig, ax = plt.subplots(figsize=(10, 6))
 
-    # Threshold binarization using sklearn Binarizer on horsepower (e.g., > 110 HP -> 1)
-    hp_binarizer = Binarizer(threshold=110.0)
-    df["is_high_horsepower"] = hp_binarizer.fit_transform(df[["horsepower"]]).astype(int)
+    for eta in learning_rates:
+        w_gd, hist_gd, diverged = gradient_descent(
+            X_design, y, eta=eta, max_iter=500, eps=1e-6
+        )
+        status = "DIVERGED" if diverged else f"Converged in {len(hist_gd) - 1} iters"
+        final_mse = hist_gd[-1] if hist_gd else float("nan")
+        print(f"  eta = {eta:<5} | {status:<26} | Final MSE = {final_mse:.4f}")
 
-    # Drop raw free-text model name after extracting normalized brand
-    df = df.drop(columns=["name"])
+        if not diverged:
+            ax.plot(hist_gd, label=f"eta = {eta} ({len(hist_gd) - 1} iters)", linewidth=2)
+        else:
+            ax.plot(hist_gd[:15], linestyle="--", label=f"eta = {eta} (diverged)", linewidth=1.8)
 
-    print("Engineered features added: brand, power_to_weight, avg_mpg, car_volume, hp_per_liter, is_high_horsepower")
-    print(f"Unique normalized brands: {df['brand'].nunique()}")
-
-    # 3.2 Binary encoding (0/1) for binary categorical columns
-    df["fueltypes"] = df["fueltypes"].map({"diesel": 0, "gas": 1})
-    df["aspiration"] = df["aspiration"].map({"std": 0, "turbo": 1})
-    df["doornumbers"] = df["doornumbers"].map({"two": 0, "four": 1})
-    df["enginelocation"] = df["enginelocation"].map({"front": 0, "rear": 1})
-
-    # 3.3 Ordinal encoding for cylinder count (preserving natural numerical order)
-    cylinder_map = {
-        "two": 2,
-        "three": 3,
-        "four": 4,
-        "five": 5,
-        "six": 6,
-        "eight": 8,
-        "twelve": 12,
-    }
-    df["cylindernumber"] = df["cylindernumber"].map(cylinder_map)
-
-    # 3.4 One-Hot Encoding (OHE) for nominal multi-class categorical features
-    ohe_cols = ["carbody", "drivewheels", "enginetype", "fuelsystem", "brand"]
-    df_encoded = pd.get_dummies(df, columns=ohe_cols, drop_first=False, dtype=int)
-
-    print(f"Encoded dataset shape: {df_encoded.shape[0]} rows x {df_encoded.shape[1]} columns")
-
-    # =========================================================================
-    # STEP 4: Standardization and Normalization
-    # =========================================================================
-    print("\n" + "=" * 70)
-    print("STEP 4: Standardization (Z-score) & Normalization (Min-Max [0, 1])")
-    print("=" * 70)
-
-    target_col = "price"
-    feature_cols = [c for c in df_encoded.columns if c != target_col]
-
-    # Identify continuous / non-binary features to scale (or scale all feature columns consistently)
-    binary_or_ohe_cols = [
-        c for c in feature_cols
-        if set(df_encoded[c].unique()).issubset({0, 1})
-    ]
-    continuous_cols = [c for c in feature_cols if c not in binary_or_ohe_cols]
-
-    # 4.1 Standardization (StandardScaler: mean = 0, std = 1)
-    std_scaler = StandardScaler()
-    df_standardized = df_encoded.copy()
-    df_standardized[continuous_cols] = std_scaler.fit_transform(df_encoded[continuous_cols])
-
-    # 4.2 Normalization (MinMaxScaler: range [0, 1])
-    minmax_scaler = MinMaxScaler()
-    df_normalized = df_encoded.copy()
-    df_normalized[continuous_cols] = minmax_scaler.fit_transform(df_encoded[continuous_cols])
-
-    print("Standardized continuous features (sample mean / std):")
-    print(df_standardized[continuous_cols[:5]].agg(["mean", "std"]).round(4))
-
-    print("\nNormalized continuous features (sample min / max):")
-    print(df_normalized[continuous_cols[:5]].agg(["min", "max"]).round(4))
-
-    # Plot scaling comparison for key numeric features
-    sample_cols = ["curbweight", "enginesize", "horsepower", "power_to_weight"]
-    fig, axes = plt.subplots(1, 3, figsize=(15, 4.5))
-    for col in sample_cols:
-        sns.kdeplot(df_encoded[col], ax=axes[0], label=col)
-        sns.kdeplot(df_standardized[col], ax=axes[1], label=col)
-        sns.kdeplot(df_normalized[col], ax=axes[2], label=col)
-
-    axes[0].set_title("Original Continuous Features")
-    axes[1].set_title("Standardized (StandardScaler)")
-    axes[2].set_title("Normalized (MinMaxScaler [0, 1])")
-    for ax in axes:
-        ax.legend(fontsize=8)
+    ax.set_title("Batch Gradient Descent: Effect of Learning Rate (eta)", fontsize=13)
+    ax.set_xlabel("Iteration", fontsize=11)
+    ax.set_ylabel("Mean Squared Error (MSE)", fontsize=11)
+    ax.set_yscale("log")
+    ax.legend()
     plt.tight_layout()
-    fig.savefig(PLOTS_DIR / "08_scaling_comparison.png", dpi=150)
+    fig.savefig(PLOTS_DIR / "01_learning_rate_experiments.png", dpi=150)
     plt.close(fig)
 
-    # Save processed datasets
-    df_standardized.to_csv(OUTPUT_DIR / "car_price_standardized.csv", index=False)
-    df_normalized.to_csv(OUTPUT_DIR / "car_price_normalized.csv", index=False)
+    # =========================================================================
+    # STEP 4 & 5: Batch GD vs. Stochastic GD Convergence Comparison
+    # =========================================================================
+    print("\n" + "=" * 70)
+    print("STEP 4 & 5: Batch GD vs. Stochastic GD Comparison")
+    print("=" * 70)
 
-    print(f"\nAll plots saved to:   {PLOTS_DIR}")
-    print(f"Processed CSVs saved: {OUTPUT_DIR}")
-    print("Lab 2 pipeline completed successfully.")
+    n_iters = 500
+    w_gd, hist_gd, _ = gradient_descent(X_design, y, eta=0.05, max_iter=n_iters, eps=1e-6)
+    w_sgd, hist_sgd = stochastic_gradient_descent(X_design, y, eta=0.01, max_iter=n_iters, eps=1e-6, seed=42)
+
+    print(f"Batch GD (eta=0.05) -> iters: {len(hist_gd) - 1}, final MSE: {hist_gd[-1]:.4f}")
+    print(f"  Weights: {np.round(w_gd, 3)}")
+    print(f"SGD      (eta=0.01) -> iters: {len(hist_sgd) - 1}, final MSE: {hist_sgd[-1]:.4f}")
+    print(f"  Weights: {np.round(w_sgd, 3)}")
+
+    fig, ax = plt.subplots(figsize=(10, 6))
+    ax.plot(hist_gd, label="Batch Gradient Descent (eta = 0.05)", linewidth=2.2, color="#1f77b4")
+    ax.plot(hist_sgd, label="Stochastic Gradient Descent (eta = 0.01)", linewidth=1.6, alpha=0.85, color="#d62728")
+    ax.set_title("Convergence Comparison: Batch GD vs. Stochastic GD", fontsize=13)
+    ax.set_xlabel("Iteration", fontsize=11)
+    ax.set_ylabel("Mean Squared Error (MSE)", fontsize=11)
+    ax.legend()
+    plt.tight_layout()
+    fig.savefig(PLOTS_DIR / "02_gd_vs_sgd_convergence.png", dpi=150)
+    plt.close(fig)
+
+    # =========================================================================
+    # STEP 6: L1 Regularization (Variant 24 - Even) Across 20 Lambda Values
+    # =========================================================================
+    print("\n" + "=" * 70)
+    print("STEP 6: L1 Regularization (Variant 24 - Even) Across 20 Lambdas")
+    print("=" * 70)
+
+    lambdas = np.logspace(-3, 3, 20)  # 20 values from 0.001 to 1000
+    weights_matrix = np.zeros((len(lambdas), X_design.shape[1]))
+
+    for i, lam in enumerate(lambdas):
+        w_l1, _, _ = gradient_descent(
+            X_design, y, eta=0.05, max_iter=1500, eps=1e-7, l1_lambda=float(lam)
+        )
+        weights_matrix[i] = w_l1
+        zeroed = int(np.sum(np.abs(w_l1[1:]) < 1e-8))
+        print(
+            f"  lambda = {lam:9.4f} | zeroed features = {zeroed}/{X_raw.shape[1]} "
+            f"| weights = {np.round(w_l1[1:], 3)}"
+        )
+
+    fig, ax = plt.subplots(figsize=(10, 6))
+    for j in range(1, X_design.shape[1]):
+        ax.plot(
+            lambdas,
+            weights_matrix[:, j],
+            marker="o",
+            markersize=4,
+            linewidth=2,
+            label=f"w_{j} (feature {j})",
+        )
+
+    ax.axhline(0.0, color="black", linestyle="--", linewidth=1, alpha=0.6)
+    ax.set_xscale("log")
+    ax.set_title("L1 Regularization Path: Feature Weights vs. Regularization Coefficient", fontsize=13)
+    ax.set_xlabel("L1 Regularization Coefficient (lambda, log scale)", fontsize=11)
+    ax.set_ylabel("Weight Value", fontsize=11)
+    ax.legend()
+    plt.tight_layout()
+    fig.savefig(PLOTS_DIR / "03_l1_regularization_weights.png", dpi=150)
+    plt.close(fig)
+
+    print(f"\nAll plots saved to: {PLOTS_DIR}")
+    print("Lab 3 pipeline completed successfully.")
 
 
 if __name__ == "__main__":

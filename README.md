@@ -16,7 +16,7 @@ Repository containing laboratory works and technical documentation for the **Mac
 | :--- | :--- | :--- | :--- |
 | Lab 1 | Python Fundamentals, Functions, Exception Handling, and OOP | Completed | [lab1](./lab1) |
 | Lab 2 | Data Collection, EDA, Outlier Handling, Feature Engineering, and Scaling | Completed | [lab2](./lab2) |
-| Lab 3 | TBD | Planned | [lab3](./lab3) |
+| Lab 3 | Gradient Descent, Stochastic Gradient Descent, and L1 Regularization | Completed | [lab3](./lab3) |
 | Lab 4 | TBD | Planned | [lab4](./lab4) |
 | Lab 5 | TBD | Planned | [lab5](./lab5) |
 | Lab 6 | TBD | Planned | [lab6](./lab6) |

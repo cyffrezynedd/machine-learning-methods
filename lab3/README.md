@@ -1,61 +1,57 @@
-# Laboratory Work 2: Data Collection, Exploratory Analysis, and Preprocessing
+# Laboratory Work 3: Gradient Descent, Stochastic Gradient Descent, and L1 Regularization
 
-**Variant:** 24  
-**Dataset:** `scrap price.csv` (205 vehicle records, 26 attributes)
+**Variant:** 24 (Even — L1 Regularization)
 
 ## Objective
 
-Master practical tools and workflows for tabular data ingestion, exploratory data analysis (EDA), anomaly and outlier remediation, feature engineering, categorical encoding, and feature scaling (standardization and normalization).
+Implement Batch Gradient Descent and Stochastic Gradient Descent (SGD) from scratch for linear regression, investigate the impact of the learning rate on convergence, compare convergence dynamics between Batch GD and SGD, and analyze feature weight sparsity under L1 (Lasso) regularization across a wide range of regularization coefficients.
 
 ## Files Overview
 
-- `scrap price.csv` — Raw vehicle specifications and pricing dataset (205 rows, 26 columns).
-- `main.py` — End-to-end preprocessing and visualization pipeline implementing all 4 steps of the assignment.
-- `requirements.txt` — Python dependencies required to run the pipeline.
-- `plots/` — Generated diagnostic charts (before and after cleaning, correlation heatmap, scaling comparison).
-- `output/` — Exported ML-ready datasets (`car_price_standardized.csv`, `car_price_normalized.csv`).
+- `main.py` — Full implementation of Batch GD, SGD, learning-rate experiments, convergence benchmarking, and L1 regularization path analysis.
+- `requirements.txt` — Python dependencies required to run the script.
+- `plots/` — Generated visualizations saved after execution:
+  - `01_learning_rate_experiments.png`
+  - `02_gd_vs_sgd_convergence.png`
+  - `03_l1_regularization_weights.png`
 
 ---
 
-## Pipeline Walkthrough
+## Implementation Details
 
-### 1. Data Import & Initial Inspection
-- Loaded `scrap price.csv` using `pandas.read_csv`.
-- Verified dataset dimensions (`205 x 26`), data types, and checked for duplicate rows (`0` duplicates).
-- Dropped the non-informative identifier column `ID`.
+### 1. Dataset Generation & Scaling
+- Generated a synthetic regression dataset (`n_samples=500`, `n_features=5`, `n_informative=3`, `noise=15.0`) via `sklearn.datasets.make_regression`.
+- Standardized input features using `StandardScaler` and prepended a bias column of ones, yielding 6 trainable parameters ($w_0, w_1, \dots, w_5$).
+- Verified custom gradient descent results against `sklearn.linear_model.LinearRegression` (OLS reference).
 
-### 2. Missing Values & Outlier Detection / Treatment
-- **Missing Values Check:** Inspected via `df.isna().sum()` and visualized with a missingness heatmap (`01_missing_before.png`). Confirmed `0` explicit missing values; applied `SimpleImputer` (median for numeric, most frequent for categorical) as a pipeline safeguard and verified post-treatment completeness (`05_missing_after.png`).
-- **Outlier Detection:** Analyzed numeric distributions (`02_distributions_before.png`), BoxPlots (`03_boxplots_before.png`), and pairwise correlations (`04_correlation_heatmap.png`). Identified statistical IQR outliers across features such as `compressionratio` (caused by diesel vs. gasoline engines), `enginesize`, `horsepower`, `citympg`, `highwaympg`, `wheelbase`, `carwidth`, `stroke`, `peakrpm`, and `price`.
-- **Outlier Treatment & Verification:** Applied IQR Winsorization (clipping extreme values to `[Q1 - 1.5 * IQR, Q3 + 1.5 * IQR]`) to preserve all 205 samples without row loss. Re-plotted BoxPlots (`06_boxplots_after.png`) and distributions (`07_distributions_after.png`), confirming **0 remaining IQR outliers**.
+### 2. Batch Gradient Descent (`gradient_descent`)
+- Implemented iterative weight updates:
+  $$w^k = w^{k-1} - \eta \nabla Q(w^{k-1}, X), \quad \nabla Q(w, X) = \frac{2}{n} X^T (Xw - y)$$
+- Terminates early when $\|w^k - w^{k-1}\|_2 < \varepsilon$ (with $\varepsilon = 10^{-6}$).
 
-### 3. Feature Engineering & Categorical Encoding
-- **New Features Generated:**
-  - `brand` — Extracted from `name` with typo normalization (`maxda` -> `mazda`, `porcshce` -> `porsche`, `toyouta` -> `toyota`, `vokswagen`/`vw` -> `volkswagen`, `alfa-romero` -> `alfa-romeo`).
-  - `power_to_weight` — Ratio `horsepower / curbweight`.
-  - `avg_mpg` — Combined fuel efficiency `(citympg + highwaympg) / 2`.
-  - `car_volume` — Vehicle spatial proxy `carlength * carwidth * carheight`.
-  - `hp_per_liter` — Specific output `horsepower / enginesize`.
-  - `is_high_horsepower` — Threshold binarization via `sklearn.preprocessing.Binarizer(threshold=110.0)`.
-- **Categorical Encoding:**
-  - **Binary Encoding (`0/1`):** `fueltypes`, `aspiration`, `doornumbers`, `enginelocation`.
-  - **Ordinal Encoding:** `cylindernumber` (`two` -> `2`, ..., `twelve` -> `12`).
-  - **One-Hot Encoding (OHE):** Applied to nominal multi-class features (`carbody`, `drivewheels`, `enginetype`, `fuelsystem`, `brand`).
+### 3. Learning Rate Experiments
+- Evaluated $\eta \in \{0.001, 0.01, 0.05, 0.2, 0.5, 1.05\}$:
+  - **Too small ($\eta = 0.001$):** Slow convergence; fails to reach the minimum within 500 iterations.
+  - **Balanced ($\eta = 0.05, 0.2, 0.5$):** Fast, monotonic MSE decrease and early convergence.
+  - **Too large ($\eta = 1.05$):** Exceeds the stability threshold and diverges rapidly.
 
-### 4. Standardization & Normalization
-- Separated the target variable `price` and scaled continuous features while preserving binary/OHE indicators:
-  - **Standardization (`StandardScaler`):** Transformed features to zero mean and unit variance (`mean = 0, std = 1`).
-  - **Normalization (`MinMaxScaler`):** Rescaled features to the `[0, 1]` range.
-- Generated a comparative KDE plot (`08_scaling_comparison.png`) and exported both processed datasets to `output/`.
+### 4. Stochastic Gradient Descent (`stochastic_gradient_descent`)
+- Computes the gradient on a single randomly sampled observation $(x_i, y_i)$ per iteration: $\nabla Q_i(w) = 2 x_i (x_i^T w - y_i)$.
+- **Convergence comparison (`02_gd_vs_sgd_convergence.png`):**
+  - Batch GD decreases MSE smoothly and monotonically, converging cleanly to the global minimum, at the cost of scanning all $n$ samples per step.
+  - SGD drops rapidly in early iterations at $O(d)$ cost per step, then exhibits bounded noisy oscillations around the optimum due to single-sample gradient variance.
+
+### 5. L1 Regularization (Variant 24)
+- Implemented L1 regularization across 20 logarithmically spaced coefficients $\lambda \in [0.001, 1000]$ (`np.logspace(-3, 3, 20)`).
+- Used **Proximal Gradient Descent (ISTA / soft-thresholding)** on feature weights $w_1, \dots, w_5$ (leaving the bias $w_0$ unpenalized) to avoid subgradient oscillation at high $\lambda$ values and achieve exact sparsity.
+- **Observation (`03_l1_regularization_weights.png`):** Non-informative feature weights shrink to exact zero first at moderate $\lambda$, and all feature weights collapse to zero as $\lambda \to 1000$.
 
 ---
 
 ## How to Run
 
 ```bash
-cd lab2
+cd lab3
 pip install -r requirements.txt
 python main.py
 ```
-
-After execution, inspect the generated charts in `lab2/plots/` and processed datasets in `lab2/output/`.
