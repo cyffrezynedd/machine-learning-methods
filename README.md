@@ -1,1 +1,33 @@
-# machine-learning-methods
+# Machine Learning Methods
+
+Repository containing laboratory works and technical documentation for the **Machine Learning Methods** university course.
+
+## Student Information
+
+- **Author:** Alexander Filipenko
+- **University:** Belarusian State University of Informatics and Radioelectronics (BSUIR)
+- **Faculty / Track:** Faculty of Computer Systems and Networks (FCSN), Software Engineering (POIT)
+- **Variant:** 24
+- **Contacts:** [GitHub](https://github.com/cyffrezynedd) | [Email](mailto:fsasha8040@gmail.com)
+
+## Repository Structure
+
+| Lab | Topic | Status | Directory |
+| :--- | :--- | :--- | :--- |
+| Lab 1 | Python Fundamentals, Functions, Exception Handling, and OOP | Completed | [lab1](./lab1) |
+| Lab 2 | TBD | Planned | [lab2](./lab2) |
+| Lab 3 | TBD | Planned | [lab3](./lab3) |
+| Lab 4 | TBD | Planned | [lab4](./lab4) |
+| Lab 5 | TBD | Planned | [lab5](./lab5) |
+| Lab 6 | TBD | Planned | [lab6](./lab6) |
+| Lab 7 | TBD | Planned | [lab7](./lab7) |
+| Lab 8 | TBD | Planned | [lab8](./lab8) |
+| Lab 9 | TBD | Planned | [lab9](./lab9) |
+
+## Environment Setup
+
+1. Ensure **Python 3.10+** is installed.
+2. Clone the repository:
+   ```bash
+   git clone https://github.com/cyffrezynedd/machine-learning-methods.git
+   cd machine-learning-methods
