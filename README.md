@@ -20,7 +20,7 @@ Repository containing laboratory works and technical documentation for the **Mac
 | Lab 4 | Binary Classification (Logistic Regression, SVM, CART) | Completed | [lab4](./lab4) |
 | Lab 5 | Decision Tree (CART) Implementation from Scratch | Completed | [lab5](./lab5) |
 | Lab 6 | Random Forest Regression, GridSearchCV Tuning, and Feature Importance | Completed | [lab6](./lab6) |
-| Lab 7 | TBD | Planned | [lab7](./lab7) |
+| Lab 7 | Unsupervised Clustering (K-Means, Hierarchical, DBSCAN, GMM) & PCA/t-SNE | Completed | [lab7](./lab7) |
 | Lab 8 | TBD | Planned | [lab8](./lab8) |
 | Lab 9 | TBD | Planned | [lab9](./lab9) |
 
